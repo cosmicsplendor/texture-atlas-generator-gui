@@ -12,7 +12,7 @@ export default () => {
             { 
                 imports.length ? 
                 <div className={styles.importsContainer}> {imports.map(item => <ImportedItem key={item.id} {...item}/>)} </div> :
-                <div className={styles.noImportsMsg}> No Images Imported Yet </div> 
+                <div className={styles.noImportsMsg}> Browse or Drag 'n Drop Images </div> 
             }
         </>
     )

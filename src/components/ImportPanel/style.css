@@ -1,11 +1,15 @@
 .importPanel {
     display: flex;
     align-items: center;
-    display: flex;
     box-sizing: border-box;
     width: 90%;
     margin-bottom: 1em;
     padding: 8px;
+}
+
+.dragActive {
+    border: 3px dashed cornflowerblue;
+    background: rgba(100, 149, 237, 0.08);
 }
 
 .importsContainer {

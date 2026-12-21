@@ -1,50 +1,13 @@
-import { useCallback, useContext } from "react"
-import { notification } from "antd"
+import { useCallback } from "react"
 import { PlusOutlined } from "@ant-design/icons"
 
-import AppContext from "../../AppContext"
 import styles from "./style.css"
 
-const readFile = file => {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => {
-            const tempImg = new Image()
-
-            const { result } = reader
-            tempImg.src = result
-
-            tempImg.onload = () => {
-                resolve({ name: file.name.replace(/\..+/, "").trim(), originalName: file.name, src: result, width: tempImg.width, height: tempImg.height })
-            }
-        }
-        reader.onerror = reject
-        reader.readAsDataURL(file)
-    })
-}
-
-export default () => {
-    const { importAxns, imports } = useContext(AppContext)
-
+export default ({ onFiles }) => {
     const onNewFiles = useCallback(async e => {
-        const newImports = []
-        for (const file of e.target.files) {
-            const newImport = await readFile(file)
-            const duplicate = !!imports.some(({ name }) => {
-                return name === newImport.name
-            })
-            if (duplicate) {
-                notification.open({
-                    message: "Duplicate Import",
-                    description: `Attempting to import a duplicate image or an image with the filename that clashes with one of the already imported images: "${newImport.originalName}"`
-                })
-            } else {
-                newImports.push(newImport)
-            }
-        }
-        importAxns.add(newImports)
+        await onFiles(Array.from(e.target.files))
         e.target.value = null
-    }, [ imports ])
+    }, [ onFiles ])
 
     return (
        <>
