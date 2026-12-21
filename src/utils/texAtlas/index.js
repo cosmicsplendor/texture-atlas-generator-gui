@@ -7,33 +7,95 @@ import { PREVIEW_ID, HBOX_EDITOR_W, HBOX_EDITOR_IMG_W, HBOX_SLIDER_W } from "../
 
 const HBOX_EDITOR_IMG_OFFSET = (HBOX_EDITOR_W - HBOX_EDITOR_IMG_W) / 2
 
-const spriteToTexture = sprite => {
-    const { src, name, id, hitboxSlider, anchor, anchorPoint, hitshape } = sprite
+const getTrimmedBounds = (src, width, height) => {
+    return new Promise(resolve => {
+        const img = new Image()
+        img.onload = () => {
+            const canvas = document.createElement("canvas")
+            canvas.width = width
+            canvas.height = height
+            const ctx = canvas.getContext("2d", { willReadFrequently: true })
+            ctx.drawImage(img, 0, 0, width, height)
+
+            let minX = width
+            let minY = height
+            let maxX = -1
+            let maxY = -1
+
+            try {
+                const pixels = ctx.getImageData(0, 0, width, height).data
+                for (let y = 0; y < height; y++) {
+                    for (let x = 0; x < width; x++) {
+                        if (pixels[(y * width + x) * 4 + 3] !== 0) {
+                            minX = Math.min(minX, x)
+                            minY = Math.min(minY, y)
+                            maxX = Math.max(maxX, x)
+                            maxY = Math.max(maxY, y)
+                        }
+                    }
+                }
+            } catch (error) {
+                resolve({ x: 0, y: 0, width, height })
+                return
+            }
+
+            if (maxX < minX || maxY < minY) {
+                resolve({ x: 0, y: 0, width, height })
+                return
+            }
+
+            resolve({
+                x: minX,
+                y: minY,
+                width: maxX - minX + 1,
+                height: maxY - minY + 1
+            })
+        }
+        img.onerror = () => resolve({ x: 0, y: 0, width, height })
+        img.src = src
+    })
+}
+
+const spriteToTexture = async (sprite, trimTransparent) => {
+    const { src, name, id, hitboxSlider, anchor, anchorPoint, hitshape, width: spriteWidth, height: spriteHeight } = sprite
     const tex = new Texture({ imgUrl: src })
-    tex.width = tex.img.width
-    tex.height = tex.img.height
+    tex.width = spriteWidth || tex.img.width
+    tex.height = spriteHeight || tex.img.height
+    const originalWidth = tex.width
+    const originalHeight = tex.height
+    tex.originalSize = { w: tex.width, h: tex.height }
+
+    if (trimTransparent) {
+        tex.trim = await getTrimmedBounds(src, tex.width, tex.height)
+        tex.width = tex.trim.width
+        tex.height = tex.trim.height
+    }
+
     tex.name = name.replace("\..+$", "")
     const { round, max } = Math
     if (anchor) {
-        const maxDim = max(tex.width, tex.height)
-        const xOffset = -(maxDim - tex.width) / 2
-        const yOffset = -(maxDim - tex.height) / 2
+        const maxDim = max(originalWidth, originalHeight)
+        const xOffset = -(maxDim - originalWidth) / 2
+        const yOffset = -(maxDim - originalHeight) / 2
+        const trimX = tex.trim ? tex.trim.x : 0
+        const trimY = tex.trim ? tex.trim.y : 0
         tex.anchorPoint = anchorPoint ?
             {
-                x: round(maxDim * (anchorPoint.x - HBOX_EDITOR_IMG_OFFSET) / HBOX_EDITOR_IMG_W) + xOffset,
-                y: round(maxDim * (anchorPoint.y - HBOX_EDITOR_IMG_OFFSET) / HBOX_EDITOR_IMG_W) + yOffset
+                x: round(maxDim * (anchorPoint.x - HBOX_EDITOR_IMG_OFFSET) / HBOX_EDITOR_IMG_W) + xOffset - trimX,
+                y: round(maxDim * (anchorPoint.y - HBOX_EDITOR_IMG_OFFSET) / HBOX_EDITOR_IMG_W) + yOffset - trimY
             } :
             { x: round(tex.width / 2), y: round(tex.height / 2) }
     }
     if (!!hitboxSlider) {
         const { hor: [x1, x2], vert: [y1, y2] } = hitboxSlider
-        const { width, height } = tex
-        const maxDim = max(width, height)
-        const offsetX = -(maxDim - width) / 2
-        const offsetY = -(maxDim - height) / 2
+        const maxDim = max(originalWidth, originalHeight)
+        const offsetX = -(maxDim - originalWidth) / 2
+        const offsetY = -(maxDim - originalHeight) / 2
+        const trimX = tex.trim ? tex.trim.x : 0
+        const trimY = tex.trim ? tex.trim.y : 0
         tex.hitbox = {
-            x: round(maxDim * x1 / HBOX_SLIDER_W) + offsetX,
-            y: round(maxDim * y1 / HBOX_SLIDER_W) + offsetY,
+            x: round(maxDim * x1 / HBOX_SLIDER_W) + offsetX - trimX,
+            y: round(maxDim * y1 / HBOX_SLIDER_W) + offsetY - trimY,
             width: round(maxDim * (x2 - x1) / HBOX_SLIDER_W),
             height: round(maxDim * (y2 - y1) / HBOX_SLIDER_W)
         }
@@ -97,7 +159,7 @@ const texAtlas = { // singleton object
     async render(sprites) {
         const { atlas, config, renderer } = this
         this.clear()
-        const textures = sprites.map(spriteToTexture)
+        const textures = await Promise.all(sprites.map(sprite => spriteToTexture(sprite, config.trimTransparent)))
         const { packedRects: packedTextures, bound } = config.algorithm === "Max Rects" ? await packRects({ rects: textures, ...config }): await packRectsBTBP({ rects: textures, ...config })
         packedTextures.forEach(tex => {
             atlas.add(tex)
@@ -144,15 +206,15 @@ const texAtlas = { // singleton object
 
         if (format === "JSON Hash") {
             const output = generateHash(data, cur => {
-                const { pos, rotation, width, height, hitbox, hitCirc, anchorPoint } = cur
-                return { ...pos, rotation, width, height, hitbox, hitCirc, pivot: anchorPoint }
+                const { pos, rotation, width, height, hitbox, hitCirc, anchorPoint, trim, originalSize } = cur
+                return { ...pos, rotation, width, height, hitbox, hitCirc, pivot: anchorPoint, trim, originalSize }
             })
             return JSON.stringify(output)
         }
 
         if (format === "JSON Array") {
-            const output = data.map(({ name, pos, rotation, width, height, hitbox, hitCirc, anchorPoint }) => ({
-                name, ...pos, rotation, width, height, hitbox, hitCirc, pivot: anchorPoint
+            const output = data.map(({ name, pos, rotation, width, height, hitbox, hitCirc, anchorPoint, trim, originalSize }) => ({
+                name, ...pos, rotation, width, height, hitbox, hitCirc, pivot: anchorPoint, trim, originalSize
             }))
             return JSON.stringify(output)
         }
@@ -173,10 +235,21 @@ const texAtlas = { // singleton object
         if (format === "PIXI") {
             const output = {
                 frames: generateHash(data, cur => {
-                    const { pos, rotation, width, height, hitbox, hitCirc } = cur
+                    const { pos, rotation, width, height, hitbox, hitCirc, trim, originalSize } = cur
                     const { anchorPoint = { x: width / 2, y: height / 2 } } = cur
                     const frame = { ...pos, w: width, h: height }
-                    return { frame: frame, rotated: !!rotation, trimmed: false, spriteSourceSize: frame, sourceSize: { ...pos }, hitbox, hitCirc, pivot: { x: anchorPoint.x / width, y: anchorPoint.y / height } }
+                    const trimmed = !!trim && (trim.x !== 0 || trim.y !== 0 || trim.width !== originalSize.w || trim.height !== originalSize.h)
+                    const sourceSize = originalSize || { w: width, h: height }
+                    return {
+                        frame,
+                        rotated: !!rotation,
+                        trimmed,
+                        spriteSourceSize: trimmed ? { x: trim.x, y: trim.y, w: width, h: height } : { x: 0, y: 0, w: width, h: height },
+                        sourceSize,
+                        hitbox,
+                        hitCirc,
+                        pivot: { x: anchorPoint.x / width, y: anchorPoint.y / height }
+                    }
                 }),
                 meta: {
                     size: { width: size.width, height: size.height },
@@ -246,19 +319,25 @@ const texAtlas = { // singleton object
     <key>frames</key>
     <dict>
         ${data.map(cur => {
-        const { pos, width, height, rotation } = cur
+        const { pos, width, height, rotation, trim, originalSize } = cur
         const frame = `{{${pos.x},${pos.y}}, {${width},${height}}}`
-        const sourceSize = `{${width},${height}}`
+        const source = originalSize || { w: width, h: height }
+        const sourceSize = `{${source.w},${source.h}}`
+        const trimX = trim ? trim.x: 0
+        const trimY = trim ? trim.y: 0
+        const offsetX = Math.round(trimX + width / 2 - source.w / 2)
+        const offsetY = Math.round(trimY + height / 2 - source.h / 2)
+        const sourceColorRect = `{{${trimX},${trimY}}, {${width},${height}}}`
         return `<key>${cur.name}</key>
         <dict>
         <key>frame</key>
         <string>${frame}</string>
         <key>offset</key>
-        <string>{0,0}</string>
+        <string>{${offsetX},${offsetY}}</string>
         <key>rotated</key>
         <${rotation ? 'true' : 'false'}/>
         <key>sourceColorRect</key>
-        <string>${frame}</string>
+        <string>${sourceColorRect}</string>
         <key>sourceSize</key>
         <string>${sourceSize}</string>
         </dict>`
@@ -298,6 +377,9 @@ const texAtlas = { // singleton object
                         frames: data.map(cur => {
                             const { pos, width, height, rotation, anchorPoint={x: cur.width * 0.5 , y: cur.height * 0.5 } } = cur
                             const frame = { x: pos.x, y: pos.y, w: width, h: height }
+                            const trim = cur.trim
+                            const source = cur.originalSize || { w: width, h: height }
+                            const trimmed = !!trim && (trim.x !== 0 || trim.y !== 0 || trim.width !== source.w || trim.height !== source.h)
                             return {
                                 pivot: {
                                     x: anchorPoint.x / width,
@@ -305,14 +387,14 @@ const texAtlas = { // singleton object
                                 },
                                 filename: cur.name,
                                 rotated: !!rotation,
-                                trimmed: false,
+                                trimmed,
                                 sourceSize: {
-                                    w: width,
-                                    h: height
+                                    w: source.w,
+                                    h: source.h
                                 },
                                 spriteSourceSize: {
-                                    x: 0,
-                                    y: 0,
+                                    x: trim ? trim.x: 0,
+                                    y: trim ? trim.y: 0,
                                     w: width,
                                     h: height
                                 },
@@ -331,19 +413,22 @@ const texAtlas = { // singleton object
                 const frame = { x: pos.x, y: pos.y, w: width, h: height };
                 const pivotX = anchorPoint ? anchorPoint.x / width: 0.5
                 const pivotY = anchorPoint ? anchorPoint.y / height: 0.5
+                const trim = cur.trim
+                const source = cur.originalSize || { w: width, h: height }
+                const trimmed = !!trim && (trim.x !== 0 || trim.y !== 0 || trim.width !== source.w || trim.height !== source.h)
                 result[name] = {
                     frame: frame,
                     rotated: !!rotation,
-                    trimmed: false,
+                    trimmed,
                     spriteSourceSize: {
-                        x: 0,
-                        y: 0,
+                        x: trim ? trim.x: 0,
+                        y: trim ? trim.y: 0,
                         w: width,
                         h: height
                     },
                     sourceSize: {
-                        w: width,
-                        h: height
+                        w: source.w,
+                        h: source.h
                     },
                     pivot: {
                         x: pivotX,

@@ -16,7 +16,7 @@ export default () => {
             .then(({bound}) => {
                 setFinalArea(bound.width * bound.height)
              })
-    }, [settings.algorithm, settings.rotationEnabled, settings.margin, imports.length])
+    }, [settings.algorithm, settings.rotationEnabled, settings.trimTransparent, settings.margin, imports.length])
     const minArea = useMemo(() => {
         return imports.reduce((area, x) => area + (x.width * x.height), 0)
     }, [imports])

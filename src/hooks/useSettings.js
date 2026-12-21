@@ -58,6 +58,7 @@ const initialSettings = {
         y: 0
     },
     rotationEnabled: false,
+    trimTransparent: false,
     algorithm: algorithms[0],
 }
 
@@ -65,11 +66,12 @@ export default () => {
     const [ algorithm, setAlgorithm ] = useState(initialSettings.algorithm)
     const [ metaFormat, setMetaFormat ] = useState(initialSettings.metaFormat)
     const [ rotationEnabled, setRotationEnabled ] = useState(initialSettings.rotationEnabled)
+    const [ trimTransparent, setTrimTransparent ] = useState(initialSettings.trimTransparent)
     const [ margin, updateMargin ] = useReducer((prevMargin, update) => {
         return { ...prevMargin, ...update }
     }, initialSettings.margin)
 
-    const updateSettings = useCallback(({ algorithm, metaFormat, rotationEnabled, margin }) => {
+    const updateSettings = useCallback(({ algorithm, metaFormat, rotationEnabled, trimTransparent, margin }) => {
         if (!!algorithm) {
             return setAlgorithm(algorithm)
         }
@@ -79,14 +81,17 @@ export default () => {
         if (typeof rotationEnabled !== "undefined" && typeof rotationEnabled !== "null") {
             return setRotationEnabled(rotationEnabled)
         }
+        if (typeof trimTransparent !== "undefined" && typeof trimTransparent !== "null") {
+            return setTrimTransparent(trimTransparent)
+        }
         if (!!margin) {
             return updateMargin(margin)
         }
     }, [])
 
     const settings = useMemo(() => {
-        return { algorithm, metaFormat, rotationEnabled, margin }
-    }, [ algorithm, metaFormat, rotationEnabled, margin])
+        return { algorithm, metaFormat, rotationEnabled, trimTransparent, margin }
+    }, [ algorithm, metaFormat, rotationEnabled, trimTransparent, margin])
 
     return [
         settings,

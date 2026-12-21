@@ -19,7 +19,21 @@ class Canvas2DRenderer {
         
         switch(type) {
             case types.texture:
-                ctx.drawImage(node.img, 0, 0)
+                if (node.trim) {
+                    ctx.drawImage(
+                        node.img,
+                        node.trim.x,
+                        node.trim.y,
+                        node.trim.width,
+                        node.trim.height,
+                        0,
+                        0,
+                        node.trim.width,
+                        node.trim.height
+                    )
+                } else {
+                    ctx.drawImage(node.img, 0, 0)
+                }
             break
             case types.rect:
                 ctx.fillStyle = node.fill

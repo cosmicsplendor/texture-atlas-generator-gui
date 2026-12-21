@@ -14,7 +14,8 @@ export default () => {
         metaFormat,
         margin,
         algorithm,
-        rotationEnabled
+        rotationEnabled,
+        trimTransparent
     }, updateSettings } = useContext(AppContext)
     return (
         <div>
@@ -51,6 +52,12 @@ export default () => {
                     <Space>
                         <Text type="secondary">Sprite Rotation</Text>
                         <Switch disabled={algorithm === "Max Rects"} checked={rotationEnabled} onChange={checked => updateSettings({ rotationEnabled: checked })}/>
+                    </Space>
+                </div>
+                <div>
+                    <Space>
+                        <Text type="secondary">Trim Transparent</Text>
+                        <Switch checked={trimTransparent} onChange={checked => updateSettings({ trimTransparent: checked })}/>
                     </Space>
                 </div>
                 <AxnBtns />
